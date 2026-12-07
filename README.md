@@ -1,5 +1,11 @@
 
 
+## Serverless version (December 2026)
+
+Live demo: https://jakubdusza.com/demos/mosadex/
+
+The original Streamlit app below is kept as it was. `serverless/` adds a version that runs without a server: `serverless/index.html` is the page and `serverless/handler.py` is an AWS Lambda function that does one chat turn with Amazon Bedrock (Nova models) instead of OpenAI. It reuses `constants.py` unchanged. The duck mood of each message, which came from a local PyTorch model, now comes from a short Bedrock call, so the function needs no PyTorch. A daily message cap keeps a public demo from running up a bill. The deployment script lives in the portfolio repository (`scripts/setup-demos.sh`).
+
 # 💊 Mosadex Pharmacy Chatbot Demo 👩‍⚕️
 [mosadexchatbotdemo.app](https://mosadexchatbotdemo.streamlit.app/?access_key=9bdc3ed9-4837-4c73-925c-dd6eb1850601)
 # Pharmacy Assistant Chatbot Demo
