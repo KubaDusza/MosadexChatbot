@@ -4,7 +4,7 @@
 
 Live demo: https://jakubdusza.com/demos/mosadex/
 
-The original Streamlit app below is kept as it was. `serverless/` adds a version that runs without a server: `serverless/index.html` is the page and `serverless/handler.py` is an AWS Lambda function that does one chat turn with Amazon Bedrock (Nova models) instead of OpenAI. It reuses `constants.py` unchanged. The duck mood of each message, which came from a local PyTorch model, now comes from a short Bedrock call, so the function needs no PyTorch. A daily message cap keeps a public demo from running up a bill. The deployment script lives in the portfolio repository (`scripts/setup-demos.sh`).
+The original Streamlit app below runs unchanged; `serverless/` makes it work without a server. `serverless/index.html` runs `app.py`, `modules/` and `utils/` in the visitor's browser with [stlite](https://github.com/whitphx/stlite) (Streamlit on Pyodide). `serverless/shims/` stands in for the OpenAI client and the PyTorch emotion model, which can't run there. They call `serverless/handler.py`, an AWS Lambda function that answers in OpenAI's format, tool calls included, with Amazon Bedrock (Claude Haiku 4.5 for the answers, Nova Micro for the mood avatar). Answers stream in browsers with WebAssembly JavaScript Promise Integration (Chrome, Edge); elsewhere they appear at once. `serverless/streamlit_app.py` starts the app and puts back two Streamlit calls the newer Streamlit dropped. A daily cap keeps a public demo from running up a bill. The deployment scripts live in the portfolio repository (`scripts/setup-demos.sh`, `scripts/deploy-preview.sh`).
 
 # 💊 Mosadex Pharmacy Chatbot Demo 👩‍⚕️
 [mosadexchatbotdemo.app](https://mosadexchatbotdemo.streamlit.app/?access_key=9bdc3ed9-4837-4c73-925c-dd6eb1850601)

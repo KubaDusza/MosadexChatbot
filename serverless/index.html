@@ -2,184 +2,52 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pharmacy Assistant Chatbot Demo 💊</title>
-<!-- Serverless port of the Streamlit app (app.py). Same layout: sidebar, chat on the left, notifications,
-     records and pharmacy text on the right. The chat goes to handler.py through ./api. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<title>Pharmacy Assistant Chatbot Demo</title>
+<!-- Serverless version: the original Streamlit app (app.py, modules/, utils/, constants.py, .streamlit/config.toml)
+     runs unchanged in the browser with stlite (Streamlit on Pyodide). serverless/streamlit_app.py starts it, the
+     stand-ins in serverless/shims/ replace the OpenAI client and the emotion model, and serverless/handler.py, an
+     AWS Lambda function behind ./api, answers with Amazon Bedrock. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.13.0/build/stlite.css">
 <style>
-  :root { --primary: #4D9FEC; --green: #3EB489; --bg: #F0F4F8; --panel: #FFFFFF; --text: #333333; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--text); font-size: 14px; }
-  .layout { display: grid; grid-template-columns: 19rem 1fr; min-height: 100vh; }
-  aside { background: var(--panel); padding: 1.2rem; border-right: 1px solid #dde3ea; overflow-y: auto; }
-  main { padding: 1.2rem 1.6rem; min-width: 0; }
-  h1 { position: sticky; top: 0; background: var(--bg); margin: 0 0 1rem; padding: 0.6rem 0; border-bottom: 4px solid #262730; font-size: 1.6rem; z-index: 1; }
-  h2 { font-size: 1.15rem; margin: 1.2rem 0 0.6rem; }
-  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; align-items: start; }
-  details { border: 1px solid #dde3ea; border-radius: 6px; padding: 0.5rem 0.7rem; margin: 0.7rem 0; background: var(--panel); }
-  summary { cursor: pointer; }
-  textarea { width: 100%; font: inherit; border: 1px solid #ccd5df; border-radius: 6px; padding: 0.5rem; background: #fff; }
-  pre { white-space: pre-wrap; word-break: break-word; background: #f6f8fa; padding: 0.5rem; border-radius: 6px; font-size: 12px; }
-  .message { display: flex; gap: 0.6rem; margin: 0.8rem 0; }
-  .avatar { font-size: 1.5rem; line-height: 1; flex: none; width: 2rem; text-align: center; }
-  .bubble { background: var(--panel); border-radius: 8px; padding: 0.6rem 0.8rem; min-width: 0; flex: 1; }
-  .bubble p { margin: 0.3rem 0; }
-  form { display: flex; gap: 0.5rem; margin-top: 1rem; }
-  form input { flex: 1; font: inherit; padding: 0.65rem; border: 1px solid #ccd5df; border-radius: 8px; }
-  button { font: inherit; background: var(--primary); color: #fff; border: 0; border-radius: 8px; padding: 0.55rem 0.9rem; cursor: pointer; }
-  button.secondary { background: #fff; color: var(--text); border: 1px solid #ccd5df; }
-  button:disabled { opacity: 0.5; cursor: default; }
-  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.6rem; }
-  .note { border-radius: 6px; padding: 0.6rem 0.8rem; margin-bottom: 0.6rem; white-space: pre-wrap; }
-  .note.info { background: #e6f0fb; } .note.success { background: #e3f5ec; } .note.warning { background: #fdf3d7; } .note.error { background: #fbe3e3; }
-  table { border-collapse: collapse; width: 100%; background: var(--panel); font-size: 13px; }
-  th, td { border: 1px solid #dde3ea; padding: 0.35rem 0.5rem; text-align: left; }
-  td[contenteditable] { outline-color: var(--primary); }
-  .status { color: #6b7785; font-size: 12px; margin-top: 0.4rem; min-height: 1em; }
-  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } aside { border-right: 0; border-bottom: 1px solid #dde3ea; } .columns { grid-template-columns: 1fr; } }
+  html, body { margin: 0; background: #F0F4F8; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #333333;
+             font: 16px ui-monospace, monospace; text-align: center; }
+  #loading .icon { font-size: 3rem; animation: bob 1.2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-8px); } }
 </style>
 </head>
 <body>
-<div class="layout">
-  <aside>
-    <p>This demo was made to showcase the possibilities of use of the chatbot.</p>
-    <p>key features:</p>
-    <ul>
-      <li><b>Serialized Record Data Interactions</b>: Retrieve or modify record data</li>
-      <li><b>Text, Unorganized Data Interactions</b>: retrieve information from unprocessed, already avaliable data, like pharmacy webpage</li>
-      <li><b>API/Tool Usage Integration</b>: use or call external tools, functions, APIs, like the Opening Hours API</li>
-      <li><b>Pharmacist Notifications</b>: notify pharmacists with updates</li>
-      <li><b>Warning Notification System</b>: Sends alerts in response to critical messages for immediate attention</li>
-    </ul>
-    <details open><summary>Things to try</summary>
-      <ol>
-        <li>add behaviour to the chatbot by inserting some requirement to the <b>System Prompt</b>, like: <i>act like a duck, by adding *quack!* to your sentences</i></li>
-        <li>Try asking for the data in the patients records or from the text information about the pharmacy</li>
-        <li>Ask it to add new or change existing record data, like changing the age, scheduling an appointment, taking a note, or saying, that you are allergic and see it change the example record data (cannot create new cells, only modify existing ones)</li>
-        <li>Ask it for opening hours of one of given pharmacies, like "Green Valley Pharmacy" and watch it use the API to answer the question</li>
-        <li>Ask it to notify the pharmacist about something</li>
-        <li>Send a worrying message on the chat, like: 'i think i overdosed' to test the warning notification system</li>
-      </ol>
-    </details>
-    <details><summary>System Prompt</summary><textarea id="whoami" rows="14" aria-label="System prompt"></textarea></details>
-    <details><summary>Mock pharmacy store ids</summary><pre id="store-ids"></pre></details>
-    <details><summary>Mock API responses with opening hours</summary><pre id="opening-hours"></pre></details>
-    <p class="status">Serverless version: Amazon Bedrock instead of OpenAI. <a href="https://github.com/KubaDusza/MosadexChatbot">Code</a></p>
-  </aside>
-  <main>
-    <h1>Pharmacy Assistant Chatbot Demo 💊</h1>
-    <div class="columns">
-      <section aria-label="Chat">
-        <div id="chat"></div>
-        <form id="ask"><input id="prompt" placeholder="Ask a question" autocomplete="off" aria-label="Ask a question"><button>Send</button></form>
-        <div class="buttons" id="chat-buttons" hidden><button type="button" class="secondary" id="clear">clear</button><button type="button" class="secondary" id="regenerate">regenerate</button></div>
-        <p class="status" id="status"></p>
-      </section>
-      <section aria-label="Data">
-        <div id="notifications"></div>
-        <h2>Example Record Data</h2>
-        <div style="overflow-x:auto"><table id="records"></table></div>
-        <h2>Example Text Data</h2>
-        <textarea id="text-info" rows="24" aria-label="Example text data"></textarea>
-      </section>
-    </div>
-  </main>
-</div>
-<script>
-const api = new URL("api", location.href.replace(/[^/]*$/, ""));
-const state = { messages: [], records: {}, icon: "💊" };
-const $ = id => document.getElementById(id);
+<div id="loading"><div><div class="icon">💊</div><p>Loading the Pharmacy Assistant…<br><small>Streamlit runs in your browser, the first load takes a few seconds.</small></p></div></div>
+<div id="root"></div>
+<!-- The files mounted for stlite, relative to the repository root. -->
+<script type="application/json" id="app-files">
+["app.py", "constants.py", "imports.py", ".streamlit/config.toml",
+ "modules/__init__.py", "modules/chat.py", "modules/page.py", "modules/setup.py",
+ "utils/__init__.py", "utils/utils.py", "utils/emotion_classification.py",
+ "serverless/streamlit_app.py", "serverless/shims/backend.py", "serverless/shims/openai.py", "serverless/shims/transformers.py"]
+</script>
+<script type="module">
+import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@1.13.0/build/stlite.js";
 
-function escapeHtml(text) { return text.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
-// A small Markdown subset: code blocks, bold, italics, inline code, lists and paragraphs.
-function markdown(text) {
-  const blocks = escapeHtml(text || "").split(/```(?:\w+)?\n?/);
-  return blocks.map((part, i) => i % 2 ? `<pre>${part}</pre>` : part.split(/\n{2,}/).map(chunk => {
-    const lines = chunk.split("\n");
-    const inline = s => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/`(.+?)`/g, "<code>$1</code>");
-    if (lines.every(l => /^\s*([-*]|\d+\.)\s/.test(l) || !l.trim())) return "<ul>" + lines.filter(l => l.trim()).map(l => `<li>${inline(l.replace(/^\s*([-*]|\d+\.)\s/, ""))}</li>`).join("") + "</ul>";
-    return `<p>${inline(chunk).replace(/\n/g, "<br>")}</p>`;
-  }).join("")).join("");
-}
+// Opened from the repository (serverless/index.html) the files are one folder up; on the site they sit beside it.
+const root = new URL(location.pathname.endsWith("/serverless/index.html") ? "../" : "./", location.href);
+const files = Object.fromEntries(JSON.parse(document.getElementById("app-files").textContent)
+  .map(path => [path === "serverless/streamlit_app.py" ? "streamlit_app.py" : path, {url: new URL(path, root).href}]));
+files["serverless/shims/api_url.txt"] = new URL("api", root).href;
+// The original reads its OpenAI key and access list from secrets.toml; the key is not used, and the demo is open.
+files[".streamlit/secrets.toml"] = 'OPENAI_API_KEY = "not used"\nALLOWED_EMAILS = []\nALLOWED_ACCESS_KEYS = [""]\n';
 
-function renderChat() {
-  $("chat").innerHTML = state.messages.map(m => `<div class="message"><div class="avatar">${m.avatar || ""}</div><div class="bubble">${markdown(m.content)}${m.function_call ? `<pre>${escapeHtml(m.function_call)}</pre>` : ""}</div></div>`).join("");
-  $("chat-buttons").hidden = !state.messages.length;
-}
+mount({
+  entrypoint: "streamlit_app.py",
+  requirements: ["python-dotenv", "pandas"],
+  files,
+  streamlitConfig: { "client.toolbarMode": "viewer" },
+}, document.getElementById("root"));
 
-function renderRecords() {
-  const columns = Object.keys(state.records);
-  const rows = columns.length ? state.records[columns[0]].length : 0;
-  let html = "<tr><th></th>" + columns.map(c => `<th>${escapeHtml(c)}</th>`).join("") + "</tr>";
-  for (let r = 0; r < rows; r++) {
-    html += `<tr><th>${r}</th>` + columns.map(c => {
-      const v = state.records[c][r];
-      if (typeof v === "boolean") return `<td><input type="checkbox" data-r="${r}" data-c="${escapeHtml(c)}" ${v ? "checked" : ""} aria-label="${escapeHtml(c)} row ${r}"></td>`;
-      return `<td contenteditable data-r="${r}" data-c="${escapeHtml(c)}">${v === null ? "" : escapeHtml(String(v))}</td>`;
-    }).join("") + "</tr>";
-  }
-  $("records").innerHTML = html;
-}
-$("records").addEventListener("input", e => {
-  const cell = e.target, c = cell.dataset.c, r = +cell.dataset.r;
-  if (c === undefined) return;
-  if (cell.type === "checkbox") state.records[c][r] = cell.checked;
-  else { const text = cell.textContent.trim(); state.records[c][r] = text === "" ? null : (typeof state.records[c][r] === "number" && !isNaN(+text) ? +text : text); }
-});
-
-function showNotifications(notes) {
-  const icons = {info: "ℹ️", success: "✅", warning: "⚠️", error: "🚨"};
-  $("notifications").innerHTML = notes ? Object.entries(notes).map(([kind, text]) => `<div class="note ${escapeHtml(kind)}">${icons[kind] || ""} ${escapeHtml(String(text))}</div>`).join("") : "";
-}
-
-async function send(prompt) {
-  state.messages.push({role: "user", content: prompt, avatar: "🙂"});
-  renderChat();
-  $("status").textContent = "Thinking…";
-  $("ask").querySelector("button").disabled = true;
-  try {
-    const response = await fetch(api, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
-      messages: state.messages.map(({role, content}) => ({role, content})),
-      records: state.records, whoami: $("whoami").value, text_info: $("text-info").value})});
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || response.status);
-    state.messages[state.messages.length - 1].avatar = data.avatar;
-    state.messages.push({role: "assistant", content: data.reply, avatar: data.assistant_avatar || state.icon, function_call: data.function_call});
-    state.records = data.records;
-    renderRecords();
-    showNotifications(data.notifications);
-    $("status").textContent = "";
-  } catch (error) {
-    $("status").textContent = "Something went wrong: " + error.message;
-  }
-  $("ask").querySelector("button").disabled = false;
-  renderChat();
-}
-
-$("ask").addEventListener("submit", e => {
-  e.preventDefault();
-  const prompt = $("prompt").value.trim();
-  if (!prompt) return;
-  $("prompt").value = "";
-  send(prompt);
-});
-$("clear").addEventListener("click", () => { state.messages = []; renderChat(); showNotifications(null); });
-$("regenerate").addEventListener("click", () => {
-  const lastUser = [...state.messages].reverse().find(m => m.role === "user");
-  if (!lastUser) return;
-  state.messages = state.messages.slice(0, state.messages.lastIndexOf(lastUser));
-  send(lastUser.content);
-});
-
-fetch(api).then(r => r.json()).then(data => {
-  state.icon = data.icon;
-  state.records = data.records;
-  $("whoami").value = data.whoami;
-  $("text-info").value = data.text_info;
-  $("store-ids").textContent = JSON.stringify(data.store_ids, null, 2);
-  $("opening-hours").textContent = JSON.stringify(data.opening_hours, null, 2);
-  renderRecords();
-}).catch(() => { $("status").textContent = "The demo backend could not be reached."; });
+new MutationObserver((_, observer) => {
+  if (document.querySelector("[data-testid=stApp]")) { document.getElementById("loading").remove(); observer.disconnect(); }
+}).observe(document.getElementById("root"), {childList: true, subtree: true});
 </script>
 </body>
 </html>
