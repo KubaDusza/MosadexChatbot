@@ -46,6 +46,48 @@ TOOLS = [{
     }
     },
     {
+    "type": "function",
+    "function": {
+        "name": "add_record",
+        "description": "Use only when asked to add a record, like a new patient. Adds a new row to the DataFrame and provides a response to the user.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "response": {
+                    "type": "string",
+                    "description": "The response to the user before the operation is performed, informing, what action is being performed, but shortly."
+                },
+                "values": {
+                    "type": "object",
+                    "description": "The new row: the names of the DataFrame columns mapped to their values. Leave out the columns without a value."
+                }
+            },
+            "required": ["response", "values"]
+        }
+    }
+    },
+    {
+    "type": "function",
+    "function": {
+        "name": "remove_record",
+        "description": "Use only when asked to remove or delete a whole record. Removes a row from the DataFrame and provides a response to the user.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "response": {
+                    "type": "string",
+                    "description": "The response to the user before the operation is performed, informing, what action is being performed, but shortly."
+                },
+                "row": {
+                    "type": "integer",
+                    "description": "The index (row number) of the DataFrame row to remove."
+                }
+            },
+            "required": ["response", "row"]
+        }
+    }
+    },
+    {
       "type": "function",
       "function": {
         "name": "notify_pharmacist",
@@ -182,6 +224,14 @@ def hanhandle_function_calls(function_name, function_arguments_json, message_pla
         st.session_state.pharmacy_example_record_data, response, notifications = manipulate_dataframe(
             dataframe=st.session_state.pharmacy_example_record_data, args=function_arguments_json)
 
+    if function_name == "add_record":
+        st.session_state.pharmacy_example_record_data, response, notifications = add_record(
+            dataframe=st.session_state.pharmacy_example_record_data, args=function_arguments_json)
+
+    if function_name == "remove_record":
+        st.session_state.pharmacy_example_record_data, response, notifications = remove_record(
+            dataframe=st.session_state.pharmacy_example_record_data, args=function_arguments_json)
+
     if function_name == "notify_pharmacist":
         response, notifications = notify_pharmacist(function_arguments=function_arguments_json)
 
@@ -266,7 +316,7 @@ def manipulate_dataframe(dataframe, args):
         return dataframe, response, {"error": "Row index out of range."}
 
     # Update the DataFrame
-    dataframe.at[row, column] = new_value
+    set_cell(dataframe, row, column, new_value)
 
     print(dataframe)
 
@@ -274,6 +324,94 @@ def manipulate_dataframe(dataframe, args):
     return dataframe, response, {"success": f" succesfully changed field [{row},{column}] to {new_value}"} #df, response, notificaion
 
 
+
+
+def convert_value(series, value):
+    """The value as the column's type when it fits, like "31" -> 31 in an integer column."""
+    if value is None:
+        return None
+    try:
+        if pandas.api.types.is_bool_dtype(series):
+            return value if isinstance(value, bool) else str(value).strip().lower() in ["true", "yes", "1"]
+        if pandas.api.types.is_integer_dtype(series):
+            return int(float(value))
+        if pandas.api.types.is_float_dtype(series):
+            return float(value)
+    except (TypeError, ValueError):
+        pass
+    return value
+
+
+def set_cell(dataframe, row, column, value):
+    """Sets one cell. Newer pandas refuses a value that doesn't fit the column's type, so then the column is made a
+    general (object) column first."""
+    value = convert_value(dataframe[column], value)
+    try:
+        dataframe.at[row, column] = value
+    except (TypeError, ValueError):
+        dataframe[column] = dataframe[column].astype(object)
+        dataframe.at[row, column] = value
+
+
+def add_record(dataframe, args):
+    """
+    Adds a new row to a pandas DataFrame.
+
+    Parameters:
+    - dataframe: A pandas DataFrame to be modified.
+    - args: A dictionary containing the 'response' and 'values' (column name -> value) keys.
+
+    Returns:
+    - A tuple containing the updated DataFrame, the response message and a notification.
+    """
+    response = args['response']
+    values = args.get('values') or {}
+
+    if isinstance(values, str):
+        try:
+            values = json.loads(values)
+        except json.JSONDecodeError:
+            return dataframe, response, {"error": "Could not read the values of the new record."}
+
+    unknown_columns = [column for column in values if column not in dataframe.columns]
+    if unknown_columns:
+        return dataframe, response, {"error": f"Column not found: {', '.join(unknown_columns)}."}
+
+    new_row = {}
+    for column in dataframe.columns:
+        value = values.get(column)
+        if isinstance(value, str) and value.strip().lower() in ["none", "null", ""]:
+            value = None
+        if value is None and pandas.api.types.is_bool_dtype(dataframe[column]):
+            value = False
+        new_row[column] = convert_value(dataframe[column], value)
+
+    dataframe = pandas.concat([dataframe, pandas.DataFrame([new_row])], ignore_index=True)
+
+    return dataframe, response, {"success": f" succesfully added record [{len(dataframe) - 1}]: {values}"}
+
+
+def remove_record(dataframe, args):
+    """
+    Removes a row from a pandas DataFrame.
+
+    Parameters:
+    - dataframe: A pandas DataFrame to be modified.
+    - args: A dictionary containing the 'response' and 'row' keys.
+
+    Returns:
+    - A tuple containing the updated DataFrame, the response message and a notification.
+    """
+    response = args['response']
+    row = args['row']
+
+    if row >= len(dataframe) or row < 0:
+        return dataframe, response, {"error": "Row index out of range."}
+
+    removed = {column: None if pandas.isna(value) else value for column, value in dataframe.iloc[row].items()}
+    dataframe = dataframe.drop(index=dataframe.index[row]).reset_index(drop=True)
+
+    return dataframe, response, {"success": f" succesfully removed record [{row}]: {removed}"}
 
 
 def detect_inside_response(current_string):
